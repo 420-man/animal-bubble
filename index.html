@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#67c9ff">
+<title>どうぶつふうせん花火（ジャングル）</title>
+
+<style>
+  :root{
+    --glass1: rgba(255,255,255,.22);
+    --glass2: rgba(255,255,255,.10);
+    --txt: rgba(255,255,255,.92);
+    --sub: rgba(255,255,255,.78);
+  }
+
+  html,body{
+    margin:0; height:100%;
+    overflow:hidden;
+    background:#67c9ff;
+
+    /* ✅ ダブルタップズーム抑止（基本） */
+    touch-action: manipulation;
+
+    -webkit-tap-highlight-color: transparent;
+    user-select:none;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  /* ✅ iOS Safariで効かせるため、実際に触る要素にも明示 */
+  #stage, .balloon, button{
+    touch-action: manipulation;
+  }
+
+  /* =========================================================
+     🌴 かわいい「晴れた」動くジャングル背景（パララックス）
+     ========================================================= */
+  #jungle{
+    position:fixed; inset:0;
+    overflow:hidden;
+    z-index:0; /* 背景最背面 */
+  }
+
+  /* 空 */
+  .sky{
+    position:absolute; inset:0;
+    background: linear-gradient(#78d8ff 0%, #bdf0ff 55%, #eafff3 100%);
+  }
+
+  /* 太陽 */
+  .sun{
+    position:absolute;
+    top:6%;
+    right:8%;
+    width:120px; height:120px;
+    border-radius:50%;
+    background: radial-gradient(circle at 35% 35%, #fffde0 0%, #ffe680 40%, #ffd14d 70%, #ffbd2f 100%);
+    box-shadow: 0 0 40px rgba(255,220,120,.85);
+    animation: sunPulse 5s ease-in-out infinite;
+  }
+  @keyframes sunPulse{
+    0%,100%{ transform: scale(1); filter:saturate(1); }
+    50%{ transform: scale(1.03); filter:saturate(1.08); }
+  }
+
+  /* 雲 */
+  .cloud{
+    position:absolute;
+    top:12%;
+    width:190px; height:70px;
+    background:#fff;
+    border-radius:40px;
+    opacity:.92;
+    filter: blur(0.2px);
+  }
+  .cloud::before, .cloud::after{
+    content:"";
+    position:absolute;
+    background:#fff;
+    border-radius:50%;
+  }
+  .cloud::before{ width:85px; height:85px; left:-30px; top:-22px; }
+  .cloud::after { width:95px; height:95px; right:-28px; top:-32px; }
+  .c1{ left:-220px; animation: cloudMove 70s linear infinite; }
+  .c2{ left:-520px; top:20%; transform: scale(.9); opacity:.85; animation: cloudMove 95s linear infinite; }
+  @keyframes cloudMove{ to{ transform: translateX(160vw); } }
+
+  /* 🌈 虹 */
+  #rainbowWrap{
+    position:absolute;
+    left:-30px;
+    top:8%;
+    width:320px;
+    height:220px;
+    opacity:.86;
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,.18));
+    animation: rainbowFloat 4.2s ease-in-out infinite;
+  }
+  @keyframes rainbowFloat{
+    0%,100%{ transform: translateY(0) rotate(-1deg); }
+    50%{ transform: translateY(6px) rotate(1deg); }
+  }
+
+  /* 🕊️ 鳥：複数群れがゆっくり横移動 */
+  #birds{
+    position:absolute; inset:0;
+    pointer-events:none;
+  }
+  .flock{
+    position:absolute;
+    top: 12%;
+    left:-25%;
+    width:150%;
+    height:120px;
+    animation: flyAcross 22s linear infinite;
+    opacity:.75;
+  }
+  .flock.f2{
+    top: 18%;
+    animation-duration: 30s;
+    opacity:.55;
+    transform: scale(.9);
+    filter: blur(.15px);
+  }
+  .flock.f3{
+    top: 25%;
+    animation-duration: 38s;
+    opacity:.45;
+    transform: scale(.82);
+    filter: blur(.25px);
+  }
+  @keyframes flyAcross{
+    from{ transform: translateX(0); }
+    to  { transform: translateX(40%); }
+  }
+  .bird{
+    position:absolute;
+    width:42px; height:22px;
+    transform: translateZ(0);
+    animation: birdBob 2.2s ease-in-out infinite;
+  }
+  .bird:nth-child(2){ animation-delay: .2s; }
+  .bird:nth-child(3){ animation-delay: .45s; }
+  .bird:nth-child(4){ animation-delay: .7s; }
+  @keyframes birdBob{
+    0%,100%{ transform: translateY(0); }
+    50%{ transform: translateY(4px); }
+  }
+  /* 羽ばたき（SVG内のgに効く） */
+  .wing{
+    transform-origin: center;
+    animation: flap .55s ease-in-out infinite;
+  }
+  @keyframes flap{
+    0%,100%{ transform: scaleY(1); }
+    50%{ transform: scaleY(0.75); }
+  }
+
+  /* ジャングル層（奥→手前：視差で横に流す） */
+  .layer{
+    position:absolute;
+    left:0; right:0; bottom:0;
+    background-repeat: repeat-x;
+    background-position: 0 bottom;
+    animation: jungleMove 60s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes jungleMove{
+    from{ background-position-x: 0; }
+    to  { background-position-x: -2200px; }
+  }
+
+  /* 奥の山＋木（淡い） */
+  .back{
+    height:44%;
+    opacity:.95;
+    background-image:
+      radial-gradient(circle at 8% 105%,  rgba(110,210,130,.55) 0 38%, transparent 40%),
+      radial-gradient(circle at 25% 110%, rgba(100,200,120,.55) 0 42%, transparent 44%),
+      radial-gradient(circle at 48% 115%, rgba(95,190,115,.55) 0 45%, transparent 47%),
+      radial-gradient(circle at 72% 110%, rgba(105,205,125,.55) 0 42%, transparent 44%),
+      radial-gradient(circle at 92% 105%, rgba(115,215,135,.55) 0 38%, transparent 40%);
+    animation-duration: 95s;
+  }
+
+  /* 中景（葉っぱ多め） */
+  .mid{
+    height:56%;
+    opacity:.98;
+    background-image:
+      radial-gradient(circle at 10% 105%, rgba(55,175,95,.75) 0 50%, transparent 52%),
+      radial-gradient(circle at 30% 115%, rgba(45,165,90,.78) 0 58%, transparent 60%),
+      radial-gradient(circle at 50% 105%, rgba(40,155,85,.78) 0 52%, transparent 54%),
+      radial-gradient(circle at 70% 115%, rgba(50,170,92,.78) 0 60%, transparent 62%),
+      radial-gradient(circle at 90% 105%, rgba(60,180,98,.75) 0 50%, transparent 52%);
+    animation-duration: 62s;
+  }
+
+  /* 手前（濃い＋かわいい草） */
+  .front{
+    height:68%;
+    opacity:1;
+    background-image:
+      radial-gradient(circle at 8% 112%,  rgba(25,125,65,.95) 0 62%, transparent 64%),
+      radial-gradient(circle at 22% 118%, rgba(22,118,60,.95) 0 72%, transparent 74%),
+      radial-gradient(circle at 40% 112%, rgba(20,110,58,.95) 0 64%, transparent 66%),
+      radial-gradient(circle at 58% 118%, rgba(18,102,54,.95) 0 74%, transparent 76%),
+      radial-gradient(circle at 76% 112%, rgba(22,118,60,.95) 0 64%, transparent 66%),
+      radial-gradient(circle at 92% 118%, rgba(25,125,65,.95) 0 72%, transparent 74%);
+    animation-duration: 36s;
+  }
+
+  /* =========================================================
+     UI（ガラス風）
+     ========================================================= */
+  #hud{
+    position:fixed; left:12px; right:12px; top:12px;
+    display:flex; gap:10px; align-items:center; justify-content:space-between;
+    z-index:50;
+    pointer-events:none;
+  }
+  .pill{
+    pointer-events:auto;
+    display:flex; align-items:center; gap:10px;
+    padding:10px 12px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--glass1), var(--glass2));
+    border: 1px solid rgba(255,255,255,.16);
+    box-shadow: 0 10px 25px rgba(0,0,0,.20);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--txt);
+    font-size: 14px;
+  }
+  #title{ font-weight:700; letter-spacing:.02em; }
+  #hint{
+    position:fixed; left:0; right:0; bottom:12px;
+    text-align:center;
+    color: var(--sub);
+    font-size: 14px;
+    text-shadow: 0 2px 10px rgba(0,0,0,.35);
+    pointer-events:none;
+    z-index:40;
+  }
+  button{
+    all:unset; cursor:pointer;
+    padding:6px 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.16);
+  }
+  button:active{ transform: scale(.98); }
+
+  /* =========================================================
+     レイヤー順（重要）
+     - 背景(#jungle) 0
+     - 花火Canvas(#fx) 8
+     - 風船(#stage) 10
+     - HUD 50
+     ========================================================= */
+  #fx{
+    position:fixed; inset:0;
+    z-index:8;
+    pointer-events:none;
+  }
+  #stage{
+    position:fixed; inset:0;
+    overflow:hidden;
+    z-index:10;
+  }
+
+  /* =========================================================
+     風船（どうぶつ顔）
+     ========================================================= */
+  .balloon{
+    position:absolute;
+    transform: translate(-50%,-50%);
+    border-radius: 50%;
+    display:grid;
+    place-items:center;
+    box-shadow:
+      inset 0 0 0 4px rgba(255,255,255,.12),
+      inset 0 16px 28px rgba(255,255,255,.12),
+      0 16px 35px rgba(0,0,0,.25);
+    overflow:hidden;
+    will-change: transform, opacity;
+  }
+  .balloon::before{
+    content:"";
+    position:absolute; inset:-12%;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.45), transparent 52%),
+      radial-gradient(circle at 70% 80%, rgba(255,255,255,.16), transparent 50%);
+    opacity:.9;
+    pointer-events:none;
+  }
+  .face{
+    position:relative;
+    font-size: clamp(38px, 7.2vmin, 64px);
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,.22));
+  }
+  .string{
+    position:absolute;
+    left:50%;
+    top: 86%;
+    width: 2px;
+    height: 42%;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0));
+    opacity:.7;
+    pointer-events:none;
+  }
+  @keyframes floaty{
+    0%   { transform: translate(-50%,-50%) translateY(0) scale(1); }
+    50%  { transform: translate(-50%,-50%) translateY(-10px) scale(1.02); }
+    100% { transform: translate(-50%,-50%) translateY(0) scale(1); }
+  }
+  .idle{ animation: floaty 1.9s ease-in-out infinite; }
+
+  @keyframes pop{
+    0%   { transform: translate(-50%,-50%) scale(1); opacity:1; }
+    40%  { transform: translate(-50%,-50%) scale(1.18); opacity:1; }
+    100% { transform: translate(-50%,-50%) scale(1.55); opacity:0; }
+  }
+  .pop{ animation: pop .20s ease-out forwards; }
+
+  @media (prefers-reduced-motion: reduce){
+    .c1,.c2,.layer,.sun,.flock,#rainbowWrap{ animation:none !important; }
+  }
+</style>
+</head>
+
+<body>
+
+<!-- 🌴 背景（晴れジャングル） -->
+<div id="jungle">
+  <div class="sky"></div>
+  <div class="sun"></div>
+
+  <div class="cloud c1"></div>
+  <div class="cloud c2"></div>
+
+  <!-- 🌈 虹 -->
+  <div id="rainbowWrap" aria-hidden="true">
+    <svg viewBox="0 0 320 220" width="320" height="220">
+      <path d="M40,190 C55,160 85,155 105,168 C118,145 150,140 170,158 C190,138 230,142 242,168 C270,156 290,170 295,190"
+            fill="none" stroke="rgba(255,255,255,.75)" stroke-width="26" stroke-linecap="round"/>
+      <path d="M40,190 A120,120 0 0 1 280,190" fill="none" stroke="#ff6b6b" stroke-width="22" stroke-linecap="round"/>
+      <path d="M52,190 A108,108 0 0 1 268,190" fill="none" stroke="#ffa94d" stroke-width="20" stroke-linecap="round"/>
+      <path d="M64,190 A96,96 0 0 1 256,190"  fill="none" stroke="#ffe66d" stroke-width="18" stroke-linecap="round"/>
+      <path d="M75,190 A85,85 0 0 1 245,190"  fill="none" stroke="#8ce99a" stroke-width="16" stroke-linecap="round"/>
+      <path d="M86,190 A74,74 0 0 1 234,190"  fill="none" stroke="#74c0fc" stroke-width="14" stroke-linecap="round"/>
+      <path d="M96,190 A64,64 0 0 1 224,190"  fill="none" stroke="#845ef7" stroke-width="12" stroke-linecap="round"/>
+      <circle cx="86" cy="86" r="3" fill="rgba(255,255,255,.9)"/>
+      <circle cx="118" cy="60" r="2.5" fill="rgba(255,255,255,.9)"/>
+      <circle cx="210" cy="72" r="2.8" fill="rgba(255,255,255,.9)"/>
+    </svg>
+  </div>
+
+  <!-- 🕊️ 鳥 -->
+  <div id="birds" aria-hidden="true">
+    <div class="flock f1">
+      <div class="bird" style="left:10%; top:35%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.55)" stroke-width="2.6" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:18%; top:55%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.55)" stroke-width="2.6" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:28%; top:40%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.55)" stroke-width="2.6" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:36%; top:62%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.55)" stroke-width="2.6" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="flock f2">
+      <div class="bird" style="left:16%; top:48%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.45)" stroke-width="2.4" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:26%; top:30%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.45)" stroke-width="2.4" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:34%; top:55%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.45)" stroke-width="2.4" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="flock f3">
+      <div class="bird" style="left:20%; top:42%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.38)" stroke-width="2.2" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+      <div class="bird" style="left:30%; top:58%;">
+        <svg viewBox="0 0 42 22" width="42" height="22">
+          <g class="wing" fill="none" stroke="rgba(30,60,70,.38)" stroke-width="2.2" stroke-linecap="round">
+            <path d="M6,14 C12,8 18,8 21,12" />
+            <path d="M21,12 C24,8 30,8 36,14" />
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ジャングル（奥→中→手前） -->
+  <div class="layer back"></div>
+  <div class="layer mid"></div>
+  <div class="layer front"></div>
+</div>
+
+<!-- UI -->
+<div id="hud">
+  <div class="pill" id="title">🎈 どうぶつ ふうせん花火（ジャングル）</div>
+  <div class="pill">
+    <span>1回:つくる / 2回:どーん</span>
+    <button id="soundBtn" aria-label="sound">🔊 ON</button>
+  </div>
+</div>
+
+<canvas id="fx"></canvas>
+<div id="stage"></div>
+<div id="hint">空いてるところをタップ→ふうせん作成 / ふうせんをタップ→花火みたいにどーん！</div>
+
+<script>
+/* ✅ 保険：ダブルタップのブラウザズーム（Smart Zoom）を抑止 */
+document.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+}, { passive: false });
+
+(() => {
+  const stage = document.getElementById('stage');
+  const soundBtn = document.getElementById('soundBtn');
+  const canvas = document.getElementById('fx');
+  const ctx = canvas.getContext('2d', { alpha: true });
+
+  // ===== 設定 =====
+  const MAX_BALLOONS = 12;        // 風船最大数
+  const SIZE_MIN = 0.20;          // 風船サイズ（短辺×倍率）
+  const SIZE_MAX = 0.32;
+  const FIREWORK_PARTICLES = 150; // 花火粒子量（豪華）
+  const TRAIL = false;            // 透明Canvas上で残像を残したいなら true（軽さ優先なら false）
+
+  // どうぶつ絵文字（素材不要）
+  const animals = ["🐶","🐱","🐰","🐻","🐼","🐵","🐯","🐸","🐷","🦊","🐨","🐹","🐮","🐔","🐥","🐧","🦁","🐙","🐳","🦄"];
+  // 風船カラー
+  const palettes = [
+    ["#6ae4ff","#2b7bff"],
+    ["#ff7ad9","#ff3d75"],
+    ["#a6ff7a","#2bffb0"],
+    ["#ffd36a","#ff7a2b"],
+    ["#b28cff","#6a4dff"]
+  ];
+  const rand = (a,b)=>Math.random()*(b-a)+a;
+  const pick = arr => arr[(Math.random()*arr.length)|0];
+
+  // ===== Canvasリサイズ =====
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    canvas.style.width = innerWidth + 'px';
+    canvas.style.height = innerHeight + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ===== 花火パーティクル =====
+  const particles = [];
+  function spawnFirework(x,y){
+    const baseHue = rand(0,360);
+
+    // 外輪 + ランダム散り
+    for(let i=0;i<FIREWORK_PARTICLES;i++){
+      const ang = rand(0, Math.PI*2);
+      const ring = (i < FIREWORK_PARTICLES*0.55);
+      const speed = ring ? rand(2.3, 6.7) : rand(1.2, 5.4);
+      particles.push({
+        x,y,
+        vx: Math.cos(ang)*speed*(ring?1:rand(0.6,1.1)),
+        vy: Math.sin(ang)*speed*(ring?1:rand(0.6,1.1)),
+        life: rand(34,62),
+        r: rand(1.2,2.7),
+        hue: baseHue + (ring?rand(-18,18):rand(-70,70)),
+        tw: rand(0.65,1.0)
+      });
+    }
+    // 中心の閃光
+    for(let i=0;i<26;i++){
+      const ang = rand(0, Math.PI*2);
+      const speed = rand(0.8,3.2);
+      particles.push({
+        x,y, vx: Math.cos(ang)*speed, vy: Math.sin(ang)*speed,
+        life: rand(18,30), r: rand(2.0,3.6),
+        hue: baseHue + rand(-10,10), tw: 1.0
+      });
+    }
+  }
+
+  function step(){
+    if(TRAIL){
+      ctx.globalCompositeOperation = 'source-over';
+      // 透明で塗りつぶしはしない（粒子寿命で残像感）
+    }else{
+      ctx.clearRect(0,0,innerWidth,innerHeight);
+    }
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.life -= 1;
+      if(p.life <= 0){ particles.splice(i,1); continue; }
+
+      // 重力＋空気抵抗
+      p.vy += 0.035;
+      p.vx *= 0.988; p.vy *= 0.988;
+
+      p.x += p.vx; p.y += p.vy;
+
+      const a = Math.max(0, Math.min(1, p.life/62)) * p.tw;
+      ctx.fillStyle = `hsla(${p.hue}, 100%, 70%, ${a})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+
+  // ===== 花火サウンド（WebAudio）=====
+  let audioCtx = null;
+  let soundOn = true;
+
+  function ensureAudio(){
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function noiseBuffer(duration=0.35){
+    const sr = audioCtx.sampleRate;
+    const len = Math.floor(sr * duration);
+    const buffer = audioCtx.createBuffer(1, len, sr);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<len;i++){
+      data[i] = (Math.random()*2-1) * (1 - i/len);
+    }
+    return buffer;
+  }
+
+  function fireworkSound(){
+    if(!soundOn) return;
+    ensureAudio();
+    const t = audioCtx.currentTime;
+
+    // ドン（低音）
+    const boomOsc = audioCtx.createOscillator();
+    const boomGain = audioCtx.createGain();
+    boomOsc.type = 'sine';
+    boomOsc.frequency.setValueAtTime(90, t);
+    boomOsc.frequency.exponentialRampToValueAtTime(45, t+0.18);
+    boomGain.gain.setValueAtTime(0.0001, t);
+    boomGain.gain.exponentialRampToValueAtTime(0.35, t+0.01);
+    boomGain.gain.exponentialRampToValueAtTime(0.0001, t+0.22);
+    boomOsc.connect(boomGain).connect(audioCtx.destination);
+    boomOsc.start(t); boomOsc.stop(t+0.24);
+
+    // バン（ノイズ）
+    const n1 = audioCtx.createBufferSource();
+    n1.buffer = noiseBuffer(0.25);
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1200, t);
+    bp.Q.setValueAtTime(1.2, t);
+    const ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.28, t+0.01);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t+0.20);
+    n1.connect(bp).connect(ng).connect(audioCtx.destination);
+    n1.start(t); n1.stop(t+0.26);
+
+    // パチパチ
+    for(let i=0;i<10;i++){
+      const dt = 0.05 + i*0.035 + Math.random()*0.015;
+      const n = audioCtx.createBufferSource();
+      n.buffer = noiseBuffer(0.06);
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(1600 + Math.random()*1600, t+dt);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, t+dt);
+      g.gain.exponentialRampToValueAtTime(0.14, t+dt+0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+dt+0.055);
+      n.connect(hp).connect(g).connect(audioCtx.destination);
+      n.start(t+dt); n.stop(t+dt+0.07);
+    }
+  }
+
+  soundBtn.addEventListener('pointerdown', (e)=>{
+    e.preventDefault();
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "🔊 ON" : "🔇 OFF";
+    if(soundOn) ensureAudio();
+  });
+
+  function vibrate(){
+    if(navigator.vibrate) navigator.vibrate([12, 18, 10]);
+  }
+
+  // ===== 風船：1回目タップで作成 / 2回目（風船）で破裂 =====
+  const balloons = [];
+
+  function makeBalloon(x,y){
+    while(balloons.length >= MAX_BALLOONS){
+      const old = balloons.shift();
+      if(old && old.isConnected) old.remove();
+    }
+
+    const b = document.createElement('div');
+    b.className = 'balloon idle';
+
+    const size = Math.min(innerWidth, innerHeight) * rand(SIZE_MIN, SIZE_MAX);
+    const [c1,c2] = pick(palettes);
+
+    b.style.width = size+'px';
+    b.style.height = size+'px';
+    b.style.left = x+'px';
+    b.style.top  = y+'px';
+    b.style.background =
+      `radial-gradient(circle at 30% 30%, rgba(255,255,255,.30), transparent 52%),
+       linear-gradient(145deg, ${c1}, ${c2})`;
+
+    const face = document.createElement('div');
+    face.className = 'face';
+    face.textContent = pick(animals);
+
+    const string = document.createElement('div');
+    string.className = 'string';
+
+    b.appendChild(face);
+    b.appendChild(string);
+
+    b.addEventListener('pointerdown', (e)=>{
+      e.preventDefault();
+      e.stopPropagation();
+      popBalloon(b);
+    });
+
+    stage.appendChild(b);
+    balloons.push(b);
+  }
+
+  function popBalloon(b){
+    if(!b || !b.isConnected) return;
+
+    const r = b.getBoundingClientRect();
+    const x = r.left + r.width/2;
+    const y = r.top  + r.height/2;
+
+    b.classList.remove('idle');
+    b.classList.add('pop');
+
+    spawnFirework(x,y);
+    fireworkSound();
+    vibrate();
+
+    setTimeout(()=>{
+      if(b.isConnected) b.remove();
+      const idx = balloons.indexOf(b);
+      if(idx >= 0) balloons.splice(idx,1);
+    }, 220);
+  }
+
+  stage.addEventListener('pointerdown', (e)=>{
+    ensureAudio(); // iOS対策：最初の操作で音を有効化
+    makeBalloon(e.clientX, e.clientY);
+  });
+
+  // 起動時：少し置いておく
+  for(let i=0;i<6;i++){
+    makeBalloon(rand(60, innerWidth-60), rand(120, innerHeight-140));
+  }
+})();
+</script>
+
+</body>
+</html>
